@@ -1,0 +1,19 @@
+{% extends "base.html" %}
+{% block title %}컨베이어 자동검사{% endblock %}
+{% block content %}
+<h1>컨베이어 자동검사</h1>
+<div class="grid-2">
+  <section class="panel"><h2>현재 검사 이미지</h2><div id="inspection-image" class="placeholder">대기 중</div></section>
+  <section class="panel"><h2>검사 결과</h2><div id="inspection-decision" class="decision">-</div><p id="inspection-detail"></p></section>
+</div>
+<div class="buttons">
+  <button id="btn-start" class="btn-start" type="button">자동 검사 시작</button>
+  <button id="btn-stop" class="btn-stop" type="button">자동 검사 중지</button>
+</div>
+<div class="counts">
+  <div>전체 <strong id="count-total">-</strong></div>
+  <div>OK <strong id="count-ok">-</strong></div>
+  <div>NG <strong id="count-ng">-</strong></div>
+  <div>UNKNOWN <strong id="count-unknown">-</strong></div>
+</div>
+{% endblock %}

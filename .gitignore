@@ -1,0 +1,17 @@
+.env
+__pycache__/
+*.pyc
+.venv/
+venv/
+media/*
+!media/.gitkeep
+data/conveyor_images/*
+!data/conveyor_images/.gitkeep
+data/test_images/*
+!data/test_images/README.md
+data/lakehouse/
+ai_service/models/*
+!ai_service/models/README.md
+*.sqlite3
+.idea/
+.vscode/

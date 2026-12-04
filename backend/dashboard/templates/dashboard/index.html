@@ -1,0 +1,12 @@
+{% extends "base.html" %}
+{% block title %}스마트 제조 AI 관리자{% endblock %}
+{% block content %}
+<h1>스마트 제조 AI 관리자</h1>
+<nav class="tabs">
+  <a class="active" href="#">통계 대시보드</a><a href="#">검사 이력</a><a href="#">장치관리</a><a href="#">모델관리</a><a href="{% url 'inspections:worker' %}">작업자 화면</a>
+</nav>
+<section class="panel"><h2>금일 검사 현황</h2><div id="today-counts">-</div></section>
+<section class="panel"><h2>날짜별 제품 검사 현황 (최근 7일)</h2><canvas id="chart-daily"></canvas></section>
+<section class="panel"><h2>불량 유형별 검출 현황</h2><canvas id="chart-defect"></canvas></section>
+<section class="panel"><h2>AI 모델 및 장치 운영 현황</h2><div id="system-health">-</div></section>
+{% endblock %}

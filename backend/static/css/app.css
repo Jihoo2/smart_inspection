@@ -1,0 +1,25 @@
+:root { --bg: #0b1220; --panel: #111a2e; --line: #2a3a5c; --text: #e6edf7; --accent: #22d3ee;
+        --ok: #4ade80; --ng: #f87171; --unknown: #facc15; }
+* { box-sizing: border-box; }
+body { margin: 0; font-family: "Noto Sans KR", system-ui, sans-serif; background: var(--bg); color: var(--text); }
+.topbar { display: flex; justify-content: space-between; align-items: center; padding: 12px 24px; border-bottom: 1px solid var(--line); }
+main { max-width: 1200px; margin: 0 auto; padding: 24px; }
+.panel { background: var(--panel); border: 1px solid var(--line); border-radius: 8px; padding: 16px; margin-bottom: 16px; }
+.grid-2 { display: grid; grid-template-columns: 2fr 1fr; gap: 16px; }
+.placeholder { min-height: 240px; display: grid; place-items: center; color: #8899b8; }
+.decision { font-size: 64px; font-weight: 700; text-align: center; }
+.buttons { display: flex; gap: 16px; margin: 16px 0; }
+.buttons button { flex: 1; padding: 14px; font-size: 18px; border: 0; border-radius: 8px; color: #fff; cursor: pointer; }
+.btn-start { background: #15803d; } .btn-stop { background: #b91c1c; }
+.counts { display: grid; grid-template-columns: repeat(4, 1fr); gap: 16px; }
+.counts div { background: var(--panel); border: 1px solid var(--line); border-radius: 8px; padding: 12px; text-align: center; }
+.counts strong { display: block; font-size: 32px; }
+.login-card { max-width: 420px; margin: 80px auto; background: var(--panel); border: 1px solid var(--line); border-radius: 12px; padding: 32px; }
+.login-card label { display: block; margin: 12px 0; }
+.login-card input[type=text], .login-card input[type=password] { width: 100%; padding: 10px; margin-top: 4px; }
+.login-card button { width: 100%; padding: 12px; background: var(--accent); border: 0; border-radius: 8px; font-size: 16px; }
+.role-tabs { display: flex; gap: 16px; }
+.error { color: var(--ng); }
+.tabs { display: flex; gap: 8px; margin-bottom: 16px; }
+.tabs a { padding: 8px 14px; border: 1px solid var(--line); border-radius: 6px; color: var(--text); text-decoration: none; }
+.tabs a.active { background: var(--accent); color: #000; }

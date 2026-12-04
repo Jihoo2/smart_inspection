@@ -19,10 +19,9 @@ app = FastAPI(title="smart_inspection AI service", lifespan=lifespan)
 
 @app.get("/health")
 def health():
+    # 서버가 살아 있으면 200. 모델 준비 여부는 status·model_loaded 로 알려 준다
     st = model.status()
-    # 모델이 없으면 503 → docker healthcheck 와 Django 운영 상태에서 '점검 필요'
-    return JSONResponse({"status": "ok" if st["model_loaded"] else "not_ready", **st},
-                        status_code=200 if st["model_loaded"] else 503)
+    return {"status": "ok" if st["model_loaded"] else "not_ready", **st}
 
 
 @app.post("/predict/image")

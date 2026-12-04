@@ -5,25 +5,29 @@
 | 호출 | 메서드·URL | 요청 | 응답 | 담당 |
 |---|---|---|---|---|
 | 로그인 | POST /accounts/login/ | username, password, role(worker/admin) | 역할 불일치 시 안내 | |
-| 컨베이어 시작 | POST /api/v1/conveyor/start/ | — | {is_running} | |
-| 컨베이어 중지 | POST /api/v1/conveyor/stop/ | — | {is_running} | |
-| 최신 검사 | GET /api/v1/inspections/latest/ | — | job_id, status, image_url, decision, detections[], error_message, is_mock | |
+| 컨베이어 시작 | POST /api/v1/conveyor/start/ | — | {run_state} | |
+| 컨베이어 중지 | POST /api/v1/conveyor/stop/ | — | {run_state} | |
+| 최신 검사 | GET /api/v1/inspections/latest/ | — | job_id, status, image_url, decision, reasons, detections[], failure_reason, is_mock | |
+| 재검토 대상 | GET /api/v1/inspections/?decision=UNKNOWN | — | 검사 이력 목록 | |
+| 재검토 저장 | PATCH /api/v1/inspections/{event_id}/review/ | review_decision, review_note | 저장된 결과 | |
 | 당일 집계 | GET /api/v1/stats/today/ | — | total, ok, ng, unknown, 비율(N/A=null) | |
 | 7일 집계 | GET /api/v1/stats/daily/?days=7 | — | [{date, ok, ng, unknown}] | |
 | 유형별 | GET /api/v1/stats/defect-types/?date= | — | [{defect_type, label, count}] | |
 | 운영 상태 | GET /api/v1/system/health/ | — | {fastapi, postgres, celery, conveyor} | |
-| Mart 생성 | POST /api/v1/marts/build/ | date_from, date_to | MartSnapshot | |
+| Mart 생성 | POST /api/v1/marts/build/ | period_start, period_end | MartSnapshot | |
 | (내부) AI 추론 | POST http://fastapi:8001/predict/image | image 파일 | 아래 형식 | |
-| (내부) AI 상태 | GET http://fastapi:8001/health | — | status, model_loaded, classes | |
+| (내부) AI 상태 | GET http://fastapi:8001/health | — | status, model_name, version, model_loaded, classes | |
 
 ## AI 추론 응답 형식 (FastAPI → Django)
 ```json
 {
-  "model_key": "kimchi-yolo-v1",
+  "model_name": "kimchi-yolo", "version": "v1",
   "image_width": 1280, "image_height": 720,
   "blur_score": 152.3,
-  "detections": [{"class_name": "plastic", "confidence": 0.87, "bbox_xyxy": [412.0, 188.5, 470.2, 240.1]}],
+  "detections": [{"defect_type": "plastic", "confidence": 0.87, "x_min": 412, "y_min": 188, "x_max": 470, "y_max": 240}],
   "infer_ms": 23.4,
   "is_mock": false
 }
 ```
+- 필드 이름은 DB 컬럼(DetectionResult, AIModel)과 같다. 좌표는 원본 이미지 왼쪽 위 기준 정수 픽셀.
+- image_width·image_height 는 DB에 저장하지 않고, 저장 전 좌표 범위 확인에만 쓴다 (STEP 06 검증 기준 2).

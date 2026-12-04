@@ -8,7 +8,8 @@ import cv2
 import numpy as np
 
 MODEL_PATH = Path(os.environ.get("MODEL_PATH", "/models/best.pt"))
-MODEL_KEY = os.environ.get("MODEL_KEY", "kimchi-yolo-v1")
+MODEL_NAME = os.environ.get("MODEL_NAME", "kimchi-yolo")
+MODEL_VERSION = os.environ.get("MODEL_VERSION", "v1")
 PREDICT_CONF = float(os.environ.get("PREDICT_CONF", "0.25"))  # 후보 검출 하한. 최종 판정 기준은 Django 쪽
 
 # 모델 class 이름 → 팀 공통 코드. 모델 클래스 이름이 다르면 여기만 고친다.
@@ -37,7 +38,8 @@ def load_model():
 
 def status() -> dict:
     return {
-        "model_key": MODEL_KEY,
+        "model_name": MODEL_NAME,
+        "version": MODEL_VERSION,
         "model_path": str(MODEL_PATH),
         "model_loaded": _model is not None,
         "error": _load_error,
@@ -67,13 +69,15 @@ def predict(img) -> dict:
     detections = []
     for box, conf, cls in zip(result.boxes.xyxy, result.boxes.conf, result.boxes.cls):
         raw_name = _model.names[int(cls)]
+        x_min, y_min, x_max, y_max = (int(round(float(v))) for v in box)   # 원본 이미지 왼쪽 위 기준 픽셀
         detections.append({
-            "class_name": CLASS_MAP.get(raw_name, raw_name),
+            "defect_type": CLASS_MAP.get(raw_name, raw_name),
             "confidence": round(float(conf), 4),
-            "bbox_xyxy": [round(float(v), 1) for v in box],
+            "x_min": x_min, "y_min": y_min, "x_max": x_max, "y_max": y_max,
         })
     return {
-        "model_key": MODEL_KEY,
+        "model_name": MODEL_NAME,
+        "version": MODEL_VERSION,
         "image_width": w,
         "image_height": h,
         "blur_score": round(blur_score(img), 1),

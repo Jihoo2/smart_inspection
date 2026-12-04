@@ -4,10 +4,10 @@ from fastapi.testclient import TestClient
 from app.main import app
 
 
-def test_health_without_model_is_503():
+def test_health_without_model_is_not_ready():
     with TestClient(app) as client:
         r = client.get("/health")
-        assert r.status_code in (200, 503)
+        assert r.status_code == 200
         assert "model_loaded" in r.json()
 
 

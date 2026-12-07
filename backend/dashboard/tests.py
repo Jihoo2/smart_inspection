@@ -1,4 +1,10 @@
-from django.test import SimpleTestCase
+from datetime import timedelta
+
+from django.contrib.auth.models import User
+from django.test import SimpleTestCase, TestCase
+from django.utils import timezone
+
+from inspections.models import InferenceEvent, InspectionJob
 
 from .kpi import defect_rate, fail_rate, unknown_rate
 
@@ -19,3 +25,39 @@ class KpiTests(SimpleTestCase):
     def test_zero_denominator_is_na(self):
         # 오늘 결과가 전부 UNKNOWN → 불량 판정률 N/A
         self.assertIsNone(defect_rate(ok=0, ng=0))
+
+
+class StatsTodayTests(TestCase):
+    """GET /api/v1/stats/today/ — 오늘 건수만 세고, 실패는 판정 건수와 따로 센다"""
+
+    def setUp(self):
+        self.user = User.objects.create_user("worker1", password="pw")
+        self.client.force_login(self.user)
+
+    def add(self, decision=None, days_ago=0):
+        when = timezone.now() - timedelta(days=days_ago)
+        status = "FAILED" if decision is None else "SUCCESS"
+        job = InspectionJob.objects.create(user=self.user, image_ref="a.jpg", status=status, finished_at=when)
+        if decision:
+            ev = InferenceEvent.objects.create(job=job, decision=decision, rule_version="rules-v0.2")
+            InferenceEvent.objects.filter(pk=ev.pk).update(recorded_at=when)   # auto_now_add 덮어쓰기
+
+    def test_empty_day_is_zero_and_na(self):
+        body = self.client.get("/api/v1/stats/today/").json()
+        self.assertEqual((body["total"], body["failed"]), (0, 0))
+        self.assertIsNone(body["defect_rate"])
+
+    def test_counts_today_only(self):
+        for d in ["OK", "OK", "NG", "UNKNOWN"]:
+            self.add(d)
+        self.add(None)              # 오늘 실패 1건
+        self.add("NG", days_ago=1)  # 어제 → 제외
+        body = self.client.get("/api/v1/stats/today/").json()
+        self.assertEqual((body["total"], body["ok"], body["ng"], body["unknown"], body["failed"]), (4, 2, 1, 1, 1))
+        self.assertEqual(body["defect_rate"], 33.33)
+        self.assertEqual(body["unknown_rate"], 25.0)
+        self.assertEqual(body["fail_rate"], 20.0)
+
+    def test_login_required(self):
+        self.client.logout()
+        self.assertEqual(self.client.get("/api/v1/stats/today/").status_code, 403)

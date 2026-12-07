@@ -68,7 +68,7 @@ def run_inspection(job_id, device_id=None):
 
     # ② AI 호출 (실패하면 FAILED + 사유 기록 후 끝)
     try:
-        prediction, http_ms = call_ai(job.image_ref)
+        prediction, http_ms = call_ai(job.image_ref, job_id=job.job_id)
     except AIError as exc:
         job.status = "FAILED"
         job.failure_reason = exc.reason
@@ -88,8 +88,8 @@ def run_inspection(job_id, device_id=None):
             job.save(update_fields=["status", "failure_reason", "finished_at", "ai_http_ms"])
             return "FAILED invalid_bbox"
 
-    # ④ 판정
-    decision, reasons = judge(prediction)
+    # ④ 판정 (boxes = 판정 근거가 된 박스만)
+    decision, reasons, boxes = judge(prediction)
 
     # ⑤ 저장: 모델 버전 · 결과 · 검출 · 요청 완료를 한 번에 (하나라도 실패하면 모두 취소)
     with transaction.atomic():
@@ -98,7 +98,7 @@ def run_inspection(job_id, device_id=None):
         event = InferenceEvent.objects.create(
             job=job, device_id=device_id, ai_model=ai_model, decision=decision, reasons=reasons,
             rule_version=settings.JUDGE["rule_version"])
-        for d in prediction.get("detections", []):
+        for d in boxes:                     # 사유에 적힌 박스만 저장 (파·고추 · 근거 아닌 후보 제외)
             DetectionResult.objects.create(
                 event=event, defect_type=d["defect_type"], confidence=d.get("confidence"),
                 x_min=d["x_min"], y_min=d["y_min"], x_max=d["x_max"], y_max=d["y_max"])

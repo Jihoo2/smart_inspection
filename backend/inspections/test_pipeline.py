@@ -18,22 +18,96 @@ def pred(detections=(), blur=150.0):
             "blur_score": blur, "detections": list(detections), "infer_ms": 20.0, "is_mock": False}
 
 
-PLASTIC = {"defect_type": "plastic", "confidence": 0.87, "x_min": 10, "y_min": 10, "x_max": 60, "y_max": 50}
-LEAF = {"defect_type": "leaf", "confidence": 0.31, "x_min": 80, "y_min": 80, "x_max": 120, "y_max": 110}
+PLASTIC = {"defect_type": "plastic_stone_metal", "confidence": 0.87, "x_min": 10, "y_min": 10, "x_max": 60, "y_max": 50}
+LEAF = {"defect_type": "leaf_paper", "confidence": 0.31, "x_min": 80, "y_min": 80, "x_max": 120, "y_max": 110}
 
 
 class JudgeTests(TestCase):
-    def test_blur_is_unknown(self):
-        self.assertEqual(judge(pred([PLASTIC], blur=62.4))[0], "UNKNOWN")
+    """rules-v0.2 규칙별 확인"""
 
     def test_sure_defect_is_ng(self):
-        self.assertEqual(judge(pred([PLASTIC])), ("NG", ["plastic 0.87"]))
+        self.assertEqual(judge(pred([PLASTIC]))[:2], ("NG", ["plastic_stone_metal 0.87"]))
+
+    def test_blurry_sure_defect_is_still_ng_with_blur_reason(self):
+        self.assertEqual(judge(pred([PLASTIC], blur=62.4))[:2], ("NG", ["plastic_stone_metal 0.87", "blur 62.4 < 100"]))
+
+    def test_blurry_without_defect_is_unknown(self):
+        self.assertEqual(judge(pred(blur=62.4)), ("UNKNOWN", ["blur 62.4 < 100"], []))
+
+    def test_ingredient_class_is_ignored(self):
+        onion = dict(PLASTIC, defect_type="green_onion_pepper", confidence=0.95)
+        self.assertEqual(judge(pred([onion])), ("OK", [], []))
+
+    def test_browning_goes_to_visual_check(self):
+        brown = dict(PLASTIC, defect_type="disease_browning", confidence=0.6)
+        self.assertEqual(judge(pred([brown]))[:2], ("UNKNOWN", ["disease_browning 0.60 (visual check)"]))
 
     def test_unsure_defect_is_unknown(self):
         self.assertEqual(judge(pred([LEAF]))[0], "UNKNOWN")
 
     def test_nothing_is_ok(self):
-        self.assertEqual(judge(pred()), ("OK", []))
+        self.assertEqual(judge(pred()), ("OK", [], []))
+
+
+class SavedBoxTests(TestCase):
+    """판정 사유에 적힌 박스만 DetectionResult 로 저장되는지"""
+
+    def setUp(self):
+        self.user = User.objects.create_user("worker1", password="pw")
+
+    def run_with(self, detections):
+        job = InspectionJob.objects.create(user=self.user, image_ref="/data/x.jpg")
+        with patch("inspections.tasks.call_ai", return_value=(pred(detections), 30)):
+            run_inspection(str(job.job_id))
+        job.refresh_from_db()
+        return job.event
+
+    def test_ok_saves_no_box(self):
+        onion = dict(PLASTIC, defect_type="green_onion_pepper", confidence=0.95)
+        event = self.run_with([onion])
+        self.assertEqual((event.decision, event.detections.count()), ("OK", 0))
+
+    def test_ng_saves_only_sure_foreign_boxes(self):
+        weak_branch = dict(PLASTIC, defect_type="branch", confidence=0.46)
+        onion = dict(PLASTIC, defect_type="green_onion_pepper", confidence=0.95)
+        event = self.run_with([PLASTIC, weak_branch, onion])
+        self.assertEqual(event.decision, "NG")
+        self.assertEqual(list(event.detections.values_list("defect_type", flat=True)), ["plastic_stone_metal"])
+
+    def test_unknown_saves_candidate_for_review(self):
+        event = self.run_with([LEAF])
+        self.assertEqual((event.decision, event.detections.count()), ("UNKNOWN", 1))
+
+
+def box(name, conf):
+    return {"defect_type": name, "confidence": conf, "x_min": 1, "y_min": 1, "x_max": 2, "y_max": 2}
+
+
+# 지후님 08-1 측정값 (docs/08-1_result.tsv) — 파일, 흐림 점수, 검출, 기대 판정
+MEASURED = [
+    ("foreign_0", 204.9, [("plastic_stone_metal", .93), ("plastic_stone_metal", .89), ("leaf_paper", .56)], "NG"),
+    ("foreign_0_blur15", 68.1, [("plastic_stone_metal", .92), ("plastic_stone_metal", .78)], "NG"),
+    ("foreign_0_blur41", 11.3, [("plastic_stone_metal", .92), ("plastic_stone_metal", .49)], "NG"),
+    ("foreign_1", 194.2, [("plastic_stone_metal", .94), ("plastic_stone_metal", .84)], "NG"),
+    ("foreign_1_blur15", 62.7, [("plastic_stone_metal", .94)], "NG"),
+    ("foreign_1_blur41", 10.3, [("plastic_stone_metal", .94)], "NG"),
+    ("foreign_2", 208.5, [("branch", .95), ("branch", .46)], "NG"),
+    ("foreign_2_blur15", 67.1, [("branch", .95), ("branch", .41)], "NG"),
+    ("foreign_2_blur41", 10.8, [("branch", .95), ("branch", .75)], "NG"),
+    ("normal", 179.1, [("green_onion_pepper", .95), ("green_onion_pepper", .40)], "OK"),
+    ("normal_blur15", 57.0, [("green_onion_pepper", .94), ("green_onion_pepper", .50)], "UNKNOWN"),
+    ("normal_blur41", 9.4, [("green_onion_pepper", .91), ("green_onion_pepper", .48)], "UNKNOWN"),
+]
+
+
+class MeasuredDataTests(TestCase):
+    """08-1 측정 12건이 rules-v0.2 에서 기대대로 판정되는지"""
+
+    def test_measured_images(self):
+        for name, blur, dets, expected in MEASURED:
+            with self.subTest(name):
+                decision, _, _ = judge(pred([box(n, c) for n, c in dets], blur=blur))
+                self.assertEqual(decision, expected)
 
 
 class RunInspectionTests(TestCase):
@@ -120,7 +194,7 @@ class LatestApiTests(TestCase):
         run_inspection(str(job.job_id))
         body = self.client.get("/api/v1/inspections/latest/").json()
         self.assertEqual((body["status"], body["decision"]), ("SUCCESS", "NG"))
-        self.assertEqual(body["detections"][0]["defect_type"], "plastic")
+        self.assertEqual(body["detections"][0]["defect_type"], "plastic_stone_metal")
         self.assertEqual(body["image_url"], f"/api/v1/inspections/{job.job_id}/image/")
 
     @patch("inspections.tasks.call_ai", side_effect=AIError("model_not_ready"))
@@ -153,3 +227,20 @@ class ImageApiTests(TestCase):
         job = InspectionJob.objects.create(user=self.user, image_ref="/etc/passwd")
         with override_settings(CONVEYOR_IMAGE_DIR=self.tmp / "conveyor_images"):
             self.assertEqual(self.client.get(f"/api/v1/inspections/{job.job_id}/image/").status_code, 404)
+
+
+class AiClientHeaderTests(TestCase):
+    """call_ai 가 X-Job-Id 헤더를 FastAPI 로 보내는지"""
+
+    def test_job_id_header_is_sent(self):
+        import tempfile
+        from unittest.mock import MagicMock
+
+        from .ai_client import call_ai
+        img = tempfile.NamedTemporaryFile(suffix=".jpg", delete=False)
+        img.write(b"fake"); img.close()
+        fake = MagicMock(status_code=200)
+        fake.json.return_value = pred()
+        with patch("inspections.ai_client.httpx.post", return_value=fake) as post:
+            call_ai(img.name, job_id="abc-123")
+        self.assertEqual(post.call_args.kwargs["headers"], {"X-Job-Id": "abc-123"})

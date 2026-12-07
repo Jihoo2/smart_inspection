@@ -4,6 +4,7 @@ from django.contrib import admin
 from django.urls import include, path
 from django.views.generic import RedirectView
 
+from dashboard import views as dashboard_views
 from inspections import views as inspection_views
 
 urlpatterns = [
@@ -12,6 +13,7 @@ urlpatterns = [
     path("api/v1/conveyor/stop/", inspection_views.conveyor_stop, name="conveyor-stop"),
     path("api/v1/inspections/latest/", inspection_views.latest_inspection, name="inspection-latest"),
     path("api/v1/inspections/<uuid:job_id>/image/", inspection_views.inspection_image, name="inspection-image"),
+    path("api/v1/stats/today/", dashboard_views.stats_today, name="stats-today"),
     # 화면
     path("", RedirectView.as_view(pattern_name="accounts:login", permanent=False)),
     path("admin/", admin.site.urls),

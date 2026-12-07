@@ -6,12 +6,14 @@
 다음: ai_client.call_ai → judge.judge → DB(InferenceEvent, DetectionResult)
 """
 from datetime import timedelta
+import os
 
 from celery import shared_task
 from django.conf import settings
 from django.db import transaction
 from django.utils import timezone
 
+from .camera import capture_snapshot
 from .ai_client import AIError, call_ai
 from .judge import judge
 from .models import AIModel, DetectionResult, Device, InferenceEvent, InspectionJob
@@ -46,7 +48,11 @@ def conveyor_tick(device_id=1):
         return "skip: busy"
 
     # ③ 이미지 고르기
-    image = pick_next_image()
+    camera_url = os.getenv("CAMERA_SNAPSHOT_URL")
+    if camera_url:
+        image = capture_snapshot(camera_url)
+    else:
+        image = pick_next_image()
     if image is None:
         return "skip: no image"
 

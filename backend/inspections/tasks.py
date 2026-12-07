@@ -68,7 +68,7 @@ def create_camera_job(device_id, camera_url):
             user_id=device.run_started_by_id,
             image_ref=str(image),
         )
-    
+
 @shared_task
 def conveyor_tick(device_id=1):
     """기능: 검사 주기마다 '지금 검사해도 되는지' 확인하고 되면 1건 실행한다."""

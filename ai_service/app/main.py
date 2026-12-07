@@ -10,6 +10,7 @@ MAX_UPLOAD_BYTES = 20 * 1024 * 1024
 @asynccontextmanager
 async def lifespan(app: FastAPI):
     model.load_model()  # 시작할 때 한 번만 로드
+    model.warmup()      # 첫 요청이 느리지 않게 미리 한 번 추론
     yield
 
 

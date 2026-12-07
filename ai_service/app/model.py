@@ -34,6 +34,13 @@ def load_model():
         _load_error = f"모델 로드 실패: {exc}"
 
 
+def warmup():
+    """첫 추론의 초기화 지연(약 1초)을 서버 시작 때 미리 치른다. 모델이 없으면 건너뜀."""
+    if _model is not None:
+        with _lock:
+            _model.predict(np.zeros((IMGSZ, IMGSZ, 3), np.uint8), imgsz=IMGSZ, verbose=False)
+
+
 def status() -> dict:
     return {
         "model_name": MODEL_NAME,
@@ -52,8 +59,12 @@ def decode_image(data: bytes):
 
 
 def blur_score(img) -> float:
-    """라플라시안 분산. 값이 작을수록 흐림. UNKNOWN 판정의 근거 값."""
+    """라플라시안 분산. 값이 작을수록 흐림. UNKNOWN 판정의 근거 값.
+    모델이 보는 크기(긴 변 IMGSZ)로 줄인 뒤 계산해서 카메라 해상도가 달라도 같은 기준을 쓴다."""
     gray = cv2.cvtColor(img, cv2.COLOR_BGR2GRAY)
+    scale = IMGSZ / max(gray.shape)
+    if scale < 1:
+        gray = cv2.resize(gray, None, fx=scale, fy=scale, interpolation=cv2.INTER_AREA)
     return float(cv2.Laplacian(gray, cv2.CV_64F).var())
 
 

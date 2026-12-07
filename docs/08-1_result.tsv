@@ -1,14 +1,14 @@
 file	http	blur_score	infer_ms	detections
 broken	422	-	-	이미지를 읽을 수 없습니다
-foreign_0	200	26.1	1188.7	plastic_stone_metal:0.93 plastic_stone_metal:0.89 plastic_stone_metal:0.82 plastic_stone_metal:0.81 leaf_paper:0.56
-foreign_0_blur15	200	1.9	42.8	plastic_stone_metal:0.92 plastic_stone_metal:0.90 plastic_stone_metal:0.82 plastic_stone_metal:0.81 plastic_stone_metal:0.78
-foreign_0_blur41	200	1.3	33.9	plastic_stone_metal:0.92 plastic_stone_metal:0.89 plastic_stone_metal:0.88 plastic_stone_metal:0.58 plastic_stone_metal:0.49
-foreign_1	200	26.1	38.9	plastic_stone_metal:0.94 plastic_stone_metal:0.93 plastic_stone_metal:0.91 plastic_stone_metal:0.91 plastic_stone_metal:0.84
-foreign_1_blur15	200	1.8	36.2	plastic_stone_metal:0.94 plastic_stone_metal:0.93 plastic_stone_metal:0.92 plastic_stone_metal:0.91 plastic_stone_metal:0.85
-foreign_1_blur41	200	1.2	29.0	plastic_stone_metal:0.94 plastic_stone_metal:0.93 plastic_stone_metal:0.93 plastic_stone_metal:0.92 plastic_stone_metal:0.82
-foreign_2	200	27.7	29.5	branch:0.95 branch:0.94 branch:0.85 branch:0.68 branch:0.51 branch:0.46
-foreign_2_blur15	200	1.8	29.2	branch:0.95 branch:0.94 branch:0.86 branch:0.73 branch:0.41
-foreign_2_blur41	200	1.2	39.0	branch:0.95 branch:0.94 branch:0.75
-normal	200	25.4	29.5	green_onion_pepper:0.95 green_onion_pepper:0.79 green_onion_pepper:0.66 green_onion_pepper:0.40
-normal_blur15	200	1.8	38.1	green_onion_pepper:0.94 green_onion_pepper:0.89 green_onion_pepper:0.71 green_onion_pepper:0.51 green_onion_pepper:0.50
-normal_blur41	200	1.2	35.3	green_onion_pepper:0.91 green_onion_pepper:0.80 green_onion_pepper:0.61 green_onion_pepper:0.48
+foreign_0	200	204.9	52.9	plastic_stone_metal:0.93 plastic_stone_metal:0.89 plastic_stone_metal:0.82 plastic_stone_metal:0.81 leaf_paper:0.56
+foreign_0_blur15	200	68.1	34.8	plastic_stone_metal:0.92 plastic_stone_metal:0.90 plastic_stone_metal:0.82 plastic_stone_metal:0.81 plastic_stone_metal:0.78
+foreign_0_blur41	200	11.3	28.9	plastic_stone_metal:0.92 plastic_stone_metal:0.89 plastic_stone_metal:0.88 plastic_stone_metal:0.58 plastic_stone_metal:0.49
+foreign_1	200	194.2	29.7	plastic_stone_metal:0.94 plastic_stone_metal:0.93 plastic_stone_metal:0.91 plastic_stone_metal:0.91 plastic_stone_metal:0.84
+foreign_1_blur15	200	62.7	32.2	plastic_stone_metal:0.94 plastic_stone_metal:0.93 plastic_stone_metal:0.92 plastic_stone_metal:0.91 plastic_stone_metal:0.85
+foreign_1_blur41	200	10.3	31.2	plastic_stone_metal:0.94 plastic_stone_metal:0.93 plastic_stone_metal:0.93 plastic_stone_metal:0.92 plastic_stone_metal:0.82
+foreign_2	200	208.5	39.1	branch:0.95 branch:0.94 branch:0.85 branch:0.68 branch:0.51 branch:0.46
+foreign_2_blur15	200	67.1	27.1	branch:0.95 branch:0.94 branch:0.86 branch:0.73 branch:0.41
+foreign_2_blur41	200	10.8	35.5	branch:0.95 branch:0.94 branch:0.75
+normal	200	179.1	29.6	green_onion_pepper:0.95 green_onion_pepper:0.79 green_onion_pepper:0.66 green_onion_pepper:0.40
+normal_blur15	200	57.0	27.0	green_onion_pepper:0.94 green_onion_pepper:0.89 green_onion_pepper:0.71 green_onion_pepper:0.51 green_onion_pepper:0.50
+normal_blur41	200	9.4	35.4	green_onion_pepper:0.91 green_onion_pepper:0.80 green_onion_pepper:0.61 green_onion_pepper:0.48

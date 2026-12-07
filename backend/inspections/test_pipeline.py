@@ -18,22 +18,66 @@ def pred(detections=(), blur=150.0):
             "blur_score": blur, "detections": list(detections), "infer_ms": 20.0, "is_mock": False}
 
 
-PLASTIC = {"defect_type": "plastic", "confidence": 0.87, "x_min": 10, "y_min": 10, "x_max": 60, "y_max": 50}
-LEAF = {"defect_type": "leaf", "confidence": 0.31, "x_min": 80, "y_min": 80, "x_max": 120, "y_max": 110}
+PLASTIC = {"defect_type": "plastic_stone_metal", "confidence": 0.87, "x_min": 10, "y_min": 10, "x_max": 60, "y_max": 50}
+LEAF = {"defect_type": "leaf_paper", "confidence": 0.31, "x_min": 80, "y_min": 80, "x_max": 120, "y_max": 110}
 
 
 class JudgeTests(TestCase):
-    def test_blur_is_unknown(self):
-        self.assertEqual(judge(pred([PLASTIC], blur=62.4))[0], "UNKNOWN")
+    """rules-v0.2 규칙별 확인"""
 
     def test_sure_defect_is_ng(self):
-        self.assertEqual(judge(pred([PLASTIC])), ("NG", ["plastic 0.87"]))
+        self.assertEqual(judge(pred([PLASTIC])), ("NG", ["plastic_stone_metal 0.87"]))
+
+    def test_blurry_sure_defect_is_still_ng_with_blur_reason(self):
+        self.assertEqual(judge(pred([PLASTIC], blur=62.4)), ("NG", ["plastic_stone_metal 0.87", "blur 62.4 < 100"]))
+
+    def test_blurry_without_defect_is_unknown(self):
+        self.assertEqual(judge(pred(blur=62.4)), ("UNKNOWN", ["blur 62.4 < 100"]))
+
+    def test_ingredient_class_is_ignored(self):
+        onion = dict(PLASTIC, defect_type="green_onion_pepper", confidence=0.95)
+        self.assertEqual(judge(pred([onion])), ("OK", []))
+
+    def test_browning_goes_to_visual_check(self):
+        brown = dict(PLASTIC, defect_type="disease_browning", confidence=0.6)
+        self.assertEqual(judge(pred([brown])), ("UNKNOWN", ["disease_browning 0.60 (visual check)"]))
 
     def test_unsure_defect_is_unknown(self):
         self.assertEqual(judge(pred([LEAF]))[0], "UNKNOWN")
 
     def test_nothing_is_ok(self):
         self.assertEqual(judge(pred()), ("OK", []))
+
+
+def box(name, conf):
+    return {"defect_type": name, "confidence": conf, "x_min": 1, "y_min": 1, "x_max": 2, "y_max": 2}
+
+
+# 지후님 08-1 측정값 (docs/08-1_result.tsv) — 파일, 흐림 점수, 검출, 기대 판정
+MEASURED = [
+    ("foreign_0", 204.9, [("plastic_stone_metal", .93), ("plastic_stone_metal", .89), ("leaf_paper", .56)], "NG"),
+    ("foreign_0_blur15", 68.1, [("plastic_stone_metal", .92), ("plastic_stone_metal", .78)], "NG"),
+    ("foreign_0_blur41", 11.3, [("plastic_stone_metal", .92), ("plastic_stone_metal", .49)], "NG"),
+    ("foreign_1", 194.2, [("plastic_stone_metal", .94), ("plastic_stone_metal", .84)], "NG"),
+    ("foreign_1_blur15", 62.7, [("plastic_stone_metal", .94)], "NG"),
+    ("foreign_1_blur41", 10.3, [("plastic_stone_metal", .94)], "NG"),
+    ("foreign_2", 208.5, [("branch", .95), ("branch", .46)], "NG"),
+    ("foreign_2_blur15", 67.1, [("branch", .95), ("branch", .41)], "NG"),
+    ("foreign_2_blur41", 10.8, [("branch", .95), ("branch", .75)], "NG"),
+    ("normal", 179.1, [("green_onion_pepper", .95), ("green_onion_pepper", .40)], "OK"),
+    ("normal_blur15", 57.0, [("green_onion_pepper", .94), ("green_onion_pepper", .50)], "UNKNOWN"),
+    ("normal_blur41", 9.4, [("green_onion_pepper", .91), ("green_onion_pepper", .48)], "UNKNOWN"),
+]
+
+
+class MeasuredDataTests(TestCase):
+    """08-1 측정 12건이 rules-v0.2 에서 기대대로 판정되는지"""
+
+    def test_measured_images(self):
+        for name, blur, dets, expected in MEASURED:
+            with self.subTest(name):
+                decision, _ = judge(pred([box(n, c) for n, c in dets], blur=blur))
+                self.assertEqual(decision, expected)
 
 
 class RunInspectionTests(TestCase):
@@ -120,7 +164,7 @@ class LatestApiTests(TestCase):
         run_inspection(str(job.job_id))
         body = self.client.get("/api/v1/inspections/latest/").json()
         self.assertEqual((body["status"], body["decision"]), ("SUCCESS", "NG"))
-        self.assertEqual(body["detections"][0]["defect_type"], "plastic")
+        self.assertEqual(body["detections"][0]["defect_type"], "plastic_stone_metal")
         self.assertEqual(body["image_url"], f"/api/v1/inspections/{job.job_id}/image/")
 
     @patch("inspections.tasks.call_ai", side_effect=AIError("model_not_ready"))

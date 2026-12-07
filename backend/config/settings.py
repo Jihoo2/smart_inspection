@@ -104,10 +104,14 @@ AI_TIMEOUT_SEC = float(env("AI_TIMEOUT_SEC", "10"))
 # 모의 컨베이어 이미지 폴더 (docker: ./data 를 /data 로 연결)
 CONVEYOR_IMAGE_DIR = Path(env("CONVEYOR_IMAGE_DIR", "/data/conveyor_images"))
 
-# 판정 기준 (팀 확정 전 임시값 — 바꾸면 rule_version 도 올린다)
+# 판정 기준 — 값을 바꾸면 rule_version 도 올린다 (근거: docs/08-1_result.tsv, docs/12_기능카드.md)
 JUDGE = {
-    "rule_version": "rules-v0.1",
-    "ng_conf": 0.50,
-    "review_conf": 0.25,
-    "blur_min": 100.0,
+    "rule_version": "rules-v0.2",
+    "ng_conf": 0.50,        # 이 이상이면 확실한 이물
+    "review_conf": 0.25,    # 이 이상 ~ ng_conf 미만이면 애매한 이물
+    "blur_min": 100.0,      # 이 미만이면 흐린 사진 (임시값, 실제 카메라로 다시 측정)
+    # 이물로 셀 클래스 (모델 클래스 0~3). green_onion_pepper(재료) · rubber_glove_unused(미사용)는 무시
+    "ng_classes": ["leaf_paper", "plastic_stone_metal", "branch", "insect"],
+    # 사람이 확인할 클래스 (교과 8: 갈변은 Recall 0 → 육안 검사). 끄려면 [] 로
+    "review_classes": ["disease_browning"],
 }

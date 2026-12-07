@@ -1,7 +1,9 @@
 """[파이프라인 ④] 판정 — FastAPI 예측값에 팀 규칙을 적용해 OK · NG · UNKNOWN 을 정한다.
 
 입력: FastAPI 응답 dict (blur_score, detections)
-출력: (decision, reasons)
+출력: (decision, reasons, boxes)
+  - boxes = 판정 근거가 된 박스만. DetectionResult 에는 이 박스만 저장한다
+    (사유에 적힌 박스 = 저장된 박스. 파·고추, 근거가 아닌 후보는 저장하지 않음)
 기준값: settings.JUDGE — 값을 바꾸면 rule_version 도 올린다
 DB 는 건드리지 않는다 (저장은 tasks.py)
 
@@ -33,22 +35,22 @@ def judge(prediction):
         reasons = [f"{d['defect_type']} {d['confidence']:.2f}" for d in sure]
         if is_blurry:
             reasons.append(blur_reason)     # 이력에서 '흐린 사진으로 내린 판정'인지 구분
-        return "NG", reasons
+        return "NG", reasons, sure
 
-    # 규칙 2. 사진이 흐리면 못 본 이물이 있을 수 있다 → 사람이 본다
+    # 규칙 2. 사진이 흐리면 못 본 이물이 있을 수 있다 → 사람이 본다 (근거 박스 없음)
     if is_blurry:
-        return "UNKNOWN", [blur_reason]
+        return "UNKNOWN", [blur_reason], []
 
     # 규칙 3. 사람이 확인하기로 한 클래스(갈변)가 확실하게 보이면 → 사람이 본다
     review = [d for d in detections
               if d["defect_type"] in rule["review_classes"] and (d.get("confidence") or 0) >= rule["ng_conf"]]
     if review:
-        return "UNKNOWN", [f"{d['defect_type']} {d['confidence']:.2f} (visual check)" for d in review]
+        return "UNKNOWN", [f"{d['defect_type']} {d['confidence']:.2f} (visual check)" for d in review], review
 
-    # 규칙 4. 애매한 이물만 있으면 → 사람이 본다
+    # 규칙 4. 애매한 이물만 있으면 → 사람이 본다 (재판정할 위치를 알 수 있게 박스 저장)
     unsure = [d for d in foreign if (d.get("confidence") or 0) >= rule["review_conf"]]
     if unsure:
-        return "UNKNOWN", [f"{d['defect_type']} {d['confidence']:.2f} (review)" for d in unsure]
+        return "UNKNOWN", [f"{d['defect_type']} {d['confidence']:.2f} (review)" for d in unsure], unsure
 
-    # 규칙 5. 해당 없음 → 정상
-    return "OK", []
+    # 규칙 5. 해당 없음 → 정상 (저장할 박스 없음)
+    return "OK", [], []

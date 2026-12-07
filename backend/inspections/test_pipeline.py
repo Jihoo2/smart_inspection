@@ -26,27 +26,57 @@ class JudgeTests(TestCase):
     """rules-v0.2 규칙별 확인"""
 
     def test_sure_defect_is_ng(self):
-        self.assertEqual(judge(pred([PLASTIC])), ("NG", ["plastic_stone_metal 0.87"]))
+        self.assertEqual(judge(pred([PLASTIC]))[:2], ("NG", ["plastic_stone_metal 0.87"]))
 
     def test_blurry_sure_defect_is_still_ng_with_blur_reason(self):
-        self.assertEqual(judge(pred([PLASTIC], blur=62.4)), ("NG", ["plastic_stone_metal 0.87", "blur 62.4 < 100"]))
+        self.assertEqual(judge(pred([PLASTIC], blur=62.4))[:2], ("NG", ["plastic_stone_metal 0.87", "blur 62.4 < 100"]))
 
     def test_blurry_without_defect_is_unknown(self):
-        self.assertEqual(judge(pred(blur=62.4)), ("UNKNOWN", ["blur 62.4 < 100"]))
+        self.assertEqual(judge(pred(blur=62.4)), ("UNKNOWN", ["blur 62.4 < 100"], []))
 
     def test_ingredient_class_is_ignored(self):
         onion = dict(PLASTIC, defect_type="green_onion_pepper", confidence=0.95)
-        self.assertEqual(judge(pred([onion])), ("OK", []))
+        self.assertEqual(judge(pred([onion])), ("OK", [], []))
 
     def test_browning_goes_to_visual_check(self):
         brown = dict(PLASTIC, defect_type="disease_browning", confidence=0.6)
-        self.assertEqual(judge(pred([brown])), ("UNKNOWN", ["disease_browning 0.60 (visual check)"]))
+        self.assertEqual(judge(pred([brown]))[:2], ("UNKNOWN", ["disease_browning 0.60 (visual check)"]))
 
     def test_unsure_defect_is_unknown(self):
         self.assertEqual(judge(pred([LEAF]))[0], "UNKNOWN")
 
     def test_nothing_is_ok(self):
-        self.assertEqual(judge(pred()), ("OK", []))
+        self.assertEqual(judge(pred()), ("OK", [], []))
+
+
+class SavedBoxTests(TestCase):
+    """판정 사유에 적힌 박스만 DetectionResult 로 저장되는지"""
+
+    def setUp(self):
+        self.user = User.objects.create_user("worker1", password="pw")
+
+    def run_with(self, detections):
+        job = InspectionJob.objects.create(user=self.user, image_ref="/data/x.jpg")
+        with patch("inspections.tasks.call_ai", return_value=(pred(detections), 30)):
+            run_inspection(str(job.job_id))
+        job.refresh_from_db()
+        return job.event
+
+    def test_ok_saves_no_box(self):
+        onion = dict(PLASTIC, defect_type="green_onion_pepper", confidence=0.95)
+        event = self.run_with([onion])
+        self.assertEqual((event.decision, event.detections.count()), ("OK", 0))
+
+    def test_ng_saves_only_sure_foreign_boxes(self):
+        weak_branch = dict(PLASTIC, defect_type="branch", confidence=0.46)
+        onion = dict(PLASTIC, defect_type="green_onion_pepper", confidence=0.95)
+        event = self.run_with([PLASTIC, weak_branch, onion])
+        self.assertEqual(event.decision, "NG")
+        self.assertEqual(list(event.detections.values_list("defect_type", flat=True)), ["plastic_stone_metal"])
+
+    def test_unknown_saves_candidate_for_review(self):
+        event = self.run_with([LEAF])
+        self.assertEqual((event.decision, event.detections.count()), ("UNKNOWN", 1))
 
 
 def box(name, conf):
@@ -76,7 +106,7 @@ class MeasuredDataTests(TestCase):
     def test_measured_images(self):
         for name, blur, dets, expected in MEASURED:
             with self.subTest(name):
-                decision, _ = judge(pred([box(n, c) for n, c in dets], blur=blur))
+                decision, _, _ = judge(pred([box(n, c) for n, c in dets], blur=blur))
                 self.assertEqual(decision, expected)
 
 

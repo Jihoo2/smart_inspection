@@ -15,3 +15,6 @@ ai_service/models/*
 *.sqlite3
 .idea/
 .vscode/
+
+# Celery beat 실행 시 생기는 임시 파일
+backend/celerybeat-schedule*

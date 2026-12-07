@@ -25,10 +25,11 @@
   "model_name": "kimchi-yolo", "version": "v1",
   "image_width": 1280, "image_height": 720,
   "blur_score": 152.3,
-  "detections": [{"defect_type": "plastic", "confidence": 0.87, "x_min": 412, "y_min": 188, "x_max": 470, "y_max": 240}],
+  "detections": [{"defect_type": "plastic_stone_metal", "confidence": 0.87, "x_min": 412, "y_min": 188, "x_max": 470, "y_max": 240}],
   "infer_ms": 23.4,
   "is_mock": false
 }
 ```
 - 필드 이름은 DB 컬럼(DetectionResult, AIModel)과 같다. 좌표는 원본 이미지 왼쪽 위 기준 정수 픽셀.
+- defect_type 은 모델 클래스 이름 그대로: 0 leaf_paper, 1 plastic_stone_metal, 2 branch, 3 insect, 4 rubber_glove_unused(미사용), 5 disease_browning, 6 green_onion_pepper. FastAPI 는 모두 돌려주고, NG로 셀 클래스는 Django 판정에서 정한다 (제안: 0~3만 이물, 5 갈변은 품질 결함·교과 8 육안 검사, 6 파·고추는 재료라 제외).
 - image_width·image_height 는 DB에 저장하지 않고, 저장 전 좌표 범위 확인에만 쓴다 (STEP 06 검증 기준 2).

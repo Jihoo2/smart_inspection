@@ -1,19 +1,93 @@
-{% extends "base.html" %}
-{% block title %}컨베이어 자동검사{% endblock %}
-{% block content %}
-<h1>컨베이어 자동검사</h1>
-<div class="grid-2">
-  <section class="panel"><h2>현재 검사 이미지</h2><div id="inspection-image" class="placeholder">대기 중</div></section>
-  <section class="panel"><h2>검사 결과</h2><div id="inspection-decision" class="decision">-</div><p id="inspection-detail"></p></section>
-</div>
-<div class="buttons">
-  <button id="btn-start" class="btn-start" type="button">자동 검사 시작</button>
-  <button id="btn-stop" class="btn-stop" type="button">자동 검사 중지</button>
-</div>
-<div class="counts">
-  <div>전체 <strong id="count-total">-</strong></div>
-  <div>OK <strong id="count-ok">-</strong></div>
-  <div>NG <strong id="count-ng">-</strong></div>
-  <div>UNKNOWN <strong id="count-unknown">-</strong></div>
-</div>
-{% endblock %}
+{% load static %}
+<!doctype html>
+<html lang="ko">
+<head>
+  <script src="{% static 'inspections/worker.js' %}" defer></script>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>스마트 제조 AI 검사 시스템</title>
+  <script src="worker.js" defer></script>
+  <style>
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      background: #142239;
+      color: #f1f5f9;
+      font-family: system-ui, sans-serif;
+    }
+    header { padding: 20px; background: #0b1529; text-align: center; }
+    h1, h2, h3, p { margin: 0; }
+    h1 { font-size: 22px; }
+    main { max-width: 960px; margin: 48px auto; padding: 0 20px; text-align: center; }
+    #run-status { margin: 8px 0 24px; color: #b8c7dc; }
+    .panels, .counts { display: grid; gap: 14px; }
+    .panels { grid-template-columns: repeat(2, 1fr); }
+    .panel, .counts > div {
+      padding: 18px;
+      background: #1c304c;
+      border: 1px solid #344b69;
+      border-radius: 12px;
+    }
+    .display { height: 220px; display: grid; place-items: center; }
+    .display img { width: 100%; height: 100%; min-height: 0; object-fit: contain; }
+    #decision { font-size: 32px; font-weight: 700; }
+    .controls { display: flex; justify-content: center; gap: 12px; margin: 20px 0; }
+    button {
+      padding: 12px 24px;
+      border: 0;
+      border-radius: 8px;
+      color: white;
+      font: inherit;
+      font-weight: 700;
+      cursor: pointer;
+    }
+    #start { background: #176447; }
+    #stop { background: #922f3c; }
+    button:disabled { opacity: .45; cursor: default; }
+    .counts { grid-template-columns: repeat(4, 1fr); }
+    .counts strong { display: block; margin-top: 6px; font-size: 28px; }
+    [data-tone="OK"] { color: #70dda6; }
+    [data-tone="NG"] { color: #ff8892; }
+    [data-tone="UNKNOWN"] { color: #f6d36d; }
+    @media (max-width: 600px) {
+      .panels { grid-template-columns: 1fr; }
+      .counts { grid-template-columns: repeat(2, 1fr); }
+    }
+  </style>
+</head>
+<body>
+  <header><h1>스마트 제조 AI 검사 시스템</h1></header>
+
+  <main>
+    <h2>컨베이어 자동검사</h2>
+    <p id="run-status" aria-live="polite">자동 검사 중지</p>
+
+    <div class="panels">
+      <section class="panel">
+        <h3>현재 검사 이미지</h3>
+        <div class="display">
+          <span id="image-empty">검사 이미지 대기 중</span>
+          <img id="inspection-image" alt="현재 검사 제품" hidden>
+        </div>
+      </section>
+
+      <section class="panel">
+        <h3>검사 결과</h3>
+        <div class="display" id="decision" aria-live="polite">판정 대기</div>
+      </section>
+    </div>
+
+    <div class="controls">
+      <button type="button" id="start">자동 검사 시작</button>
+      <button type="button" id="stop" disabled>자동 검사 중지</button>
+    </div>
+
+    <section class="counts" aria-label="금일 검사 현황">
+      <div>전체<strong id="total">0</strong></div>
+      <div data-tone="OK">OK<strong id="ok">0</strong></div>
+      <div data-tone="NG">NG<strong id="ng">0</strong></div>
+      <div data-tone="UNKNOWN">UNKNOWN<strong id="unknown">0</strong></div>
+    </section>
+  </main>
+</body>
+</html>

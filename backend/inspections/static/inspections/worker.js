@@ -69,6 +69,19 @@ function renderCounts(counts = {}) {
 
 renderCounts();
 
+async function loadTodayCounts() {
+  try {
+    const response = await fetch("/api/v1/stats/today/", {
+      headers: { Accept: "application/json" },
+    });
+    if (!response.ok) throw new Error(`HTTP ${response.status}`);
+
+    renderCounts(await response.json());
+  } catch {
+    renderCounts();
+  }
+}
+
 async function poll() {
   try {
     const response = await fetch("/api/v1/inspections/latest/", {
@@ -86,6 +99,7 @@ async function poll() {
     renderInspection(null, "검사 결과 연결 실패");
   }
 
+  await loadTodayCounts();
   setTimeout(poll, 1000);
 }
 

@@ -61,6 +61,14 @@ byId("start").addEventListener("click", () => controlConveyor("start"));
 byId("stop").addEventListener("click", () => controlConveyor("stop"));
 
 // 화면 확인용 초기 데이터
+function renderCounts(counts = {}) {
+  for (const key of ["total", "ok", "ng", "unknown"]) {
+    byId(key).textContent = counts[key] ?? "—";
+  }
+}
+
+renderCounts();
+
 async function poll() {
   try {
     const response = await fetch("/api/v1/inspections/latest/", {

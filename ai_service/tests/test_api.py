@@ -21,3 +21,10 @@ def test_broken_image_is_422():
     with TestClient(app) as client:
         r = client.post("/predict/image", files={"image": ("a.jpg", b"not an image", "image/jpeg")})
         assert r.status_code == 422
+
+
+def test_reject_log_has_job_id(caplog):
+    with TestClient(app) as client:
+        client.post("/predict/image", files={"image": ("a.jpg", b"not an image", "image/jpeg")},
+                    headers={"X-Job-Id": "job-123"})
+    assert "job_id=job-123 status=422" in caplog.text

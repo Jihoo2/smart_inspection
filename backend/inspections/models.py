@@ -22,6 +22,9 @@ class Device(models.Model):
     device_type = models.CharField(max_length=50)
     last_seen_at = models.DateTimeField(null=True, blank=True)
     run_state = models.CharField(max_length=8, choices=RunState.choices, default=RunState.STOPPED)
+    # 자동 검사 요청자: Celery 타이머에는 로그인한 사람이 없으므로 [시작]을 누른 사람으로 기록한다
+    run_started_by = models.ForeignKey(settings.AUTH_USER_MODEL, null=True, blank=True,
+                                       on_delete=models.SET_NULL, related_name="started_devices")
 
     class Meta:
         constraints = [

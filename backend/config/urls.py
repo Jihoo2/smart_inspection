@@ -4,7 +4,13 @@ from django.contrib import admin
 from django.urls import include, path
 from django.views.generic import RedirectView
 
+from inspections import views as inspection_views
+
 urlpatterns = [
+    # API (주소는 docs/00_API계약표.md 와 같게 유지)
+    path("api/v1/conveyor/start/", inspection_views.conveyor_start, name="conveyor-start"),
+    path("api/v1/conveyor/stop/", inspection_views.conveyor_stop, name="conveyor-stop"),
+    # 화면
     path("", RedirectView.as_view(pattern_name="accounts:login", permanent=False)),
     path("admin/", admin.site.urls),
     path("accounts/", include("accounts.urls")),

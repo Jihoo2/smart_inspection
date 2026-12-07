@@ -11,9 +11,7 @@ MODEL_PATH = Path(os.environ.get("MODEL_PATH", "/models/best.pt"))
 MODEL_NAME = os.environ.get("MODEL_NAME", "kimchi-yolo")
 MODEL_VERSION = os.environ.get("MODEL_VERSION", "v1")
 PREDICT_CONF = float(os.environ.get("PREDICT_CONF", "0.25"))  # 후보 검출 하한. 최종 판정 기준은 Django 쪽
-
-# 모델 class 이름 → 팀 공통 코드. 모델 클래스 이름이 다르면 여기만 고친다.
-CLASS_MAP = {"plastic": "plastic", "leaf": "leaf", "branch": "branch"}
+IMGSZ = int(os.environ.get("IMGSZ", "960"))  # 교과 8 최종 모델(EXP001) 학습 크기와 같아야 한다
 
 _model = None
 _load_error = None
@@ -40,6 +38,7 @@ def status() -> dict:
     return {
         "model_name": MODEL_NAME,
         "version": MODEL_VERSION,
+        "imgsz": IMGSZ,
         "model_path": str(MODEL_PATH),
         "model_loaded": _model is not None,
         "error": _load_error,
@@ -64,14 +63,13 @@ def predict(img) -> dict:
     h, w = img.shape[:2]
     t0 = time.perf_counter()
     with _lock:
-        result = _model.predict(img, conf=PREDICT_CONF, verbose=False)[0]
+        result = _model.predict(img, conf=PREDICT_CONF, imgsz=IMGSZ, verbose=False)[0]
     infer_ms = (time.perf_counter() - t0) * 1000
     detections = []
     for box, conf, cls in zip(result.boxes.xyxy, result.boxes.conf, result.boxes.cls):
-        raw_name = _model.names[int(cls)]
         x_min, y_min, x_max, y_max = (int(round(float(v))) for v in box)   # 원본 이미지 왼쪽 위 기준 픽셀
         detections.append({
-            "defect_type": CLASS_MAP.get(raw_name, raw_name),
+            "defect_type": _model.names[int(cls)],   # 모델 클래스 이름 그대로 (교과 8 기준, 임의 변경 금지)
             "confidence": round(float(conf), 4),
             "x_min": x_min, "y_min": y_min, "x_max": x_max, "y_max": y_max,
         })

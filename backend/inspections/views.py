@@ -43,7 +43,9 @@ def conveyor_stop(request):
     device, _ = Device.objects.get_or_create(pk=1, defaults=MOCK_DEVICE)
     # ② 정지로 변경 (시작자 기록은 다음 시작 때 덮어씀)
     device.run_state = Device.RunState.STOPPED
-    device.save(update_fields=["run_state"])
+    device.background_frame = None
+    device.product_present = False
+    device.save(update_fields=["run_state", "background_frame", "product_present"])
     # ③ 응답
     return Response({"device_id": device.pk, "run_state": device.run_state})
 

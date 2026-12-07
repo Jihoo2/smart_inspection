@@ -24,8 +24,36 @@ function renderInspection(latest, counts) {
   }
 }
 
-byId("start").addEventListener("click", () => setRunning(true));
-byId("stop").addEventListener("click", () => setRunning(false));
+async function controlConveyor(action) {
+  const start = byId("start");
+  const stop = byId("stop");
+  start.disabled = stop.disabled = true;
+  byId("run-status").textContent = "요청 중…";
+
+  try {
+    const response = await fetch(`/api/v1/conveyor/${action}/`, {
+      method: "POST",
+      headers: {
+        "X-CSRFToken": document.querySelector("[name=csrfmiddlewaretoken]").value,
+        "Accept": "application/json",
+      },
+    });
+
+    if (!response.ok) throw new Error(`HTTP ${response.status}`);
+
+    const { run_state } = await response.json();
+    if (!["RUNNING", "STOPPED"].includes(run_state)) {
+      throw new Error("운전 상태를 확인할 수 없습니다");
+    }
+    setRunning(run_state === "RUNNING");
+  } catch (error) {
+    byId("run-status").textContent = `운전 상태 확인 실패 (${error.message})`;
+    start.disabled = stop.disabled = false;
+  }
+}
+
+byId("start").addEventListener("click", () => controlConveyor("start"));
+byId("stop").addEventListener("click", () => controlConveyor("stop"));
 
 // 화면 확인용 초기 데이터
 renderInspection(null, { total: 0, ok: 0, ng: 0, unknown: 0 });

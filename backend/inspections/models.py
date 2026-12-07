@@ -26,6 +26,9 @@ class Device(models.Model):
     run_started_by = models.ForeignKey(settings.AUTH_USER_MODEL, null=True, blank=True,
                                        on_delete=models.SET_NULL, related_name="started_devices")
 
+    background_frame = models.BinaryField(null=True, blank=True)
+    product_present = models.BooleanField(default=False)
+
     class Meta:
         constraints = [
             models.CheckConstraint(condition=Q(run_state__in=["RUNNING", "STOPPED"]), name="device_run_state_valid"),

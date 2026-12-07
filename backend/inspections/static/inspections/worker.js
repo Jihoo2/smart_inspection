@@ -6,22 +6,27 @@ function setRunning(running) {
   byId("stop").disabled = !running;
 }
 
-function renderInspection(latest, counts) {
+function renderInspection(job, message = "판정 대기") {
   const image = byId("inspection-image");
   const decision = byId("decision");
-  const imageUrl = latest?.imageUrl;
+  const imageUrl = job?.image_url;
 
-  if (imageUrl) image.src = imageUrl;
-  else image.removeAttribute("src");
+  if (imageUrl && image.getAttribute("src") !== imageUrl) {
+    image.src = imageUrl;
+  } else if (!imageUrl) {
+    image.removeAttribute("src");
+  }
 
   image.hidden = !imageUrl;
   byId("image-empty").hidden = Boolean(imageUrl);
-  decision.textContent = latest?.decision ?? "판정 대기";
-  decision.dataset.tone = latest?.decision ?? "";
 
-  for (const [id, value] of Object.entries(counts)) {
-    byId(id).textContent = value;
-  }
+  const statusText = {
+    PENDING: "검사 대기",
+    RUNNING: "검사 중",
+    FAILED: "검사 실패",
+  };
+  decision.textContent = job?.decision ?? statusText[job?.status] ?? message;
+  decision.dataset.tone = job?.decision ?? "";
 }
 
 async function controlConveyor(action) {
@@ -56,4 +61,24 @@ byId("start").addEventListener("click", () => controlConveyor("start"));
 byId("stop").addEventListener("click", () => controlConveyor("stop"));
 
 // 화면 확인용 초기 데이터
-renderInspection(null, { total: 0, ok: 0, ng: 0, unknown: 0 });
+async function poll() {
+  try {
+    const response = await fetch("/api/v1/inspections/latest/", {
+      headers: { Accept: "application/json" },
+    });
+
+    if (response.status === 404) {
+      renderInspection(null);
+    } else if (response.ok) {
+      renderInspection(await response.json());
+    } else {
+      renderInspection(null, `조회 실패 (${response.status})`);
+    }
+  } catch {
+    renderInspection(null, "검사 결과 연결 실패");
+  }
+
+  setTimeout(poll, 1000);
+}
+
+poll();

@@ -93,8 +93,8 @@ CELERY_WORKER_PREFETCH_MULTIPLIER = 1     # 한 번에 하나씩 가져감
 CELERY_TIMEZONE = TIME_ZONE
 CONVEYOR_TICK_SEC = int(env("CONVEYOR_TICK_SEC", "60"))
 CELERY_BEAT_SCHEDULE = {
-    # inspections/tasks.py 의 conveyor_tick 은 STEP 06 확정 후 작성
-    # "conveyor-tick": {"task": "inspections.tasks.conveyor_tick", "schedule": CONVEYOR_TICK_SEC},
+    # 주기마다 운전 상태를 확인하고, RUNNING 이면 검사 1건 실행
+    "conveyor-tick": {"task": "inspections.tasks.conveyor_tick", "schedule": CONVEYOR_TICK_SEC},
 }
 
 # AI 서버

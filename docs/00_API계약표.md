@@ -5,9 +5,10 @@
 | 호출 | 메서드·URL | 요청 | 응답 | 담당 |
 |---|---|---|---|---|
 | 로그인 | POST /accounts/login/ | username, password, role(worker/admin) | 역할 불일치 시 안내 | |
-| 컨베이어 시작 | POST /api/v1/conveyor/start/ | — | {run_state} | |
-| 컨베이어 중지 | POST /api/v1/conveyor/stop/ | — | {run_state} | |
-| 최신 검사 | GET /api/v1/inspections/latest/ | — | job_id, status, image_url, decision, reasons, detections[], failure_reason, is_mock | |
+| 컨베이어 시작 | POST /api/v1/conveyor/start/ | — | {device_id, run_state} | 김성환 |
+| 컨베이어 중지 | POST /api/v1/conveyor/stop/ | — | {device_id, run_state} | 김성환 |
+| 최신 검사 | GET /api/v1/inspections/latest/ | — | job_id, status, image_url, decision, reasons, detections[], failure_reason, requested_at, finished_at (기록 없으면 404) | 김성환 |
+| 검사 사진 | GET /api/v1/inspections/{job_id}/image/ | — | 이미지 파일 (image_url 이 가리키는 주소) | 김성환 |
 | 재검토 대상 | GET /api/v1/inspections/?decision=UNKNOWN | — | 검사 이력 목록 | |
 | 재검토 저장 | PATCH /api/v1/inspections/{event_id}/review/ | review_decision, review_note | 저장된 결과 | |
 | 당일 집계 | GET /api/v1/stats/today/ | — | total, ok, ng, unknown, 비율(N/A=null) | |
@@ -24,10 +25,11 @@
   "model_name": "kimchi-yolo", "version": "v1",
   "image_width": 1280, "image_height": 720,
   "blur_score": 152.3,
-  "detections": [{"defect_type": "plastic", "confidence": 0.87, "x_min": 412, "y_min": 188, "x_max": 470, "y_max": 240}],
+  "detections": [{"defect_type": "plastic_stone_metal", "confidence": 0.87, "x_min": 412, "y_min": 188, "x_max": 470, "y_max": 240}],
   "infer_ms": 23.4,
   "is_mock": false
 }
 ```
 - 필드 이름은 DB 컬럼(DetectionResult, AIModel)과 같다. 좌표는 원본 이미지 왼쪽 위 기준 정수 픽셀.
+- defect_type 은 모델 클래스 이름 그대로: 0 leaf_paper, 1 plastic_stone_metal, 2 branch, 3 insect, 4 rubber_glove_unused(미사용), 5 disease_browning, 6 green_onion_pepper. FastAPI 는 모두 돌려주고, NG로 셀 클래스는 Django 판정에서 정한다 (제안: 0~3만 이물, 5 갈변은 품질 결함·교과 8 육안 검사, 6 파·고추는 재료라 제외).
 - image_width·image_height 는 DB에 저장하지 않고, 저장 전 좌표 범위 확인에만 쓴다 (STEP 06 검증 기준 2).

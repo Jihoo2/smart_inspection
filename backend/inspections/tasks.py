@@ -13,7 +13,8 @@ from django.conf import settings
 from django.db import transaction
 from django.utils import timezone
 
-from .camera import capture_snapshot
+import httpx
+from .camera import fetch_snapshot, save_snapshot
 from .ai_client import AIError, call_ai
 from .judge import judge
 from .models import AIModel, DetectionResult, Device, InferenceEvent, InspectionJob
@@ -30,7 +31,44 @@ def pick_next_image():
         return None
     return images[InspectionJob.objects.count() % len(images)]
 
+def create_camera_job(device_id, camera_url):
+    from PIL import Image
+    from .presence import center_frame, is_present
 
+    with transaction.atomic():
+        device = Device.objects.select_for_update().get(pk=device_id)
+        if device.run_state != Device.RunState.RUNNING or not device.run_started_by_id:
+            return None
+
+        try:
+            jpeg = fetch_snapshot(camera_url)
+            current = center_frame(jpeg)
+        except (httpx.HTTPError, OSError, ValueError):
+            return None
+
+        if device.background_frame is None:
+            device.background_frame = current.tobytes()
+            device.product_present = False
+            device.save(update_fields=["background_frame", "product_present"])
+            return None
+
+        background = Image.frombytes("L", current.size, bytes(device.background_frame))
+        present = is_present(background, current, device.product_present)
+        if present == device.product_present:
+            return None
+
+        device.product_present = present
+        device.last_seen_at = timezone.now()
+        device.save(update_fields=["product_present", "last_seen_at"])
+        if not present:
+            return None
+
+        image = save_snapshot(jpeg)
+        return InspectionJob.objects.create(
+            user_id=device.run_started_by_id,
+            image_ref=str(image),
+        )
+    
 @shared_task
 def conveyor_tick(device_id=1):
     """기능: 검사 주기마다 '지금 검사해도 되는지' 확인하고 되면 1건 실행한다."""
@@ -50,9 +88,12 @@ def conveyor_tick(device_id=1):
     # ③ 이미지 고르기
     camera_url = os.getenv("CAMERA_SNAPSHOT_URL")
     if camera_url:
-        image = capture_snapshot(camera_url)
-    else:
-        image = pick_next_image()
+        job = create_camera_job(device.pk, camera_url)
+    if job is None:
+        return "skip: no camera job"
+    return run_inspection(str(job.job_id), device_id=device.pk)
+
+    image = pick_next_image()
     if image is None:
         return "skip: no image"
 

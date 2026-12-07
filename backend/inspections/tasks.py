@@ -68,7 +68,7 @@ def run_inspection(job_id, device_id=None):
 
     # ② AI 호출 (실패하면 FAILED + 사유 기록 후 끝)
     try:
-        prediction, http_ms = call_ai(job.image_ref)
+        prediction, http_ms = call_ai(job.image_ref, job_id=job.job_id)
     except AIError as exc:
         job.status = "FAILED"
         job.failure_reason = exc.reason

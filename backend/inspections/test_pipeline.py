@@ -227,3 +227,20 @@ class ImageApiTests(TestCase):
         job = InspectionJob.objects.create(user=self.user, image_ref="/etc/passwd")
         with override_settings(CONVEYOR_IMAGE_DIR=self.tmp / "conveyor_images"):
             self.assertEqual(self.client.get(f"/api/v1/inspections/{job.job_id}/image/").status_code, 404)
+
+
+class AiClientHeaderTests(TestCase):
+    """call_ai 가 X-Job-Id 헤더를 FastAPI 로 보내는지"""
+
+    def test_job_id_header_is_sent(self):
+        import tempfile
+        from unittest.mock import MagicMock
+
+        from .ai_client import call_ai
+        img = tempfile.NamedTemporaryFile(suffix=".jpg", delete=False)
+        img.write(b"fake"); img.close()
+        fake = MagicMock(status_code=200)
+        fake.json.return_value = pred()
+        with patch("inspections.ai_client.httpx.post", return_value=fake) as post:
+            call_ai(img.name, job_id="abc-123")
+        self.assertEqual(post.call_args.kwargs["headers"], {"X-Job-Id": "abc-123"})

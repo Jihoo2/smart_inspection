@@ -20,8 +20,9 @@ class AIError(Exception):
         self.reason = reason
 
 
-def call_ai(image_path):
-    """기능: 이미지 1장을 FastAPI 로 보내 예측 결과를 받는다."""
+def call_ai(image_path, job_id="-"):
+    """기능: 이미지 1장을 FastAPI 로 보내 예측 결과를 받는다.
+    job_id 를 X-Job-Id 헤더로 함께 보내서 Django · FastAPI 로그를 같은 ID 로 이어 본다."""
     # ① 이미지 파일 읽기
     path = Path(image_path)
     if not path.is_file():
@@ -30,9 +31,11 @@ def call_ai(image_path):
 
     # ② FastAPI 로 전송 (연결 실패 · 시간 초과는 사유를 나눠 기록)
     url = f"{settings.AI_SERVICE_URL}/predict/image"
+    headers = {"X-Job-Id": str(job_id)}   # FastAPI 로그에 같은 job_id 가 찍힌다
     t0 = time.perf_counter()
     try:
-        r = httpx.post(url, files={"image": (path.name, data)}, timeout=settings.AI_TIMEOUT_SEC)
+        r = httpx.post(url, files={"image": (path.name, data)}, headers=headers,
+                       timeout=settings.AI_TIMEOUT_SEC)
     except httpx.TimeoutException:
         raise AIError("ai_timeout")
     except httpx.HTTPError as exc:

@@ -3,7 +3,7 @@ services:
     image: postgres:16
     env_file: .env
     volumes: [pgdata:/var/lib/postgresql/data]
-    ports: ["5432:5432"]
+    ports: ["${POSTGRES_HOST_PORT:-5432}:5432"]   # PC에 PostgreSQL이 따로 있으면 .env 에서 5433 등으로 변경
     healthcheck:
       test: ["CMD-SHELL", "pg_isready -U $${POSTGRES_USER} -d $${POSTGRES_DB}"]
       interval: 5s

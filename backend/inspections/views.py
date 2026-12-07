@@ -2,12 +2,17 @@
 
 검사 자체는 하지 않는다. 운전 상태를 RUNNING 으로 바꾸면 Celery 타이머(tasks.conveyor_tick)가 검사한다.
 """
+from pathlib import Path
+
+from django.conf import settings
 from django.contrib.auth.decorators import login_required
-from django.shortcuts import render
+from django.http import FileResponse, Http404
+from django.shortcuts import get_object_or_404, render
 from rest_framework.decorators import api_view
 from rest_framework.response import Response
 
-from .models import Device
+from .models import Device, InspectionJob
+from .serializers import DetectionSerializer
 
 MOCK_DEVICE = {"device_name": "모의 컨베이어", "device_type": "mock_conveyor"}  # 장치 1대 가정 (device_id=1)
 
@@ -41,3 +46,47 @@ def conveyor_stop(request):
     device.save(update_fields=["run_state"])
     # ③ 응답
     return Response({"device_id": device.pk, "run_state": device.run_state})
+
+
+@api_view(["GET"])
+def latest_inspection(request):
+    """기능: 가장 최근 검사 1건을 화면에 보여 줄 JSON 으로 돌려준다. (근무자 화면의 이미지 · 결과 칸)"""
+    # ① 가장 최근 검사 요청 1건 (없으면 404)
+    job = InspectionJob.objects.order_by("-requested_at").first()
+    if job is None:
+        return Response({"detail": "아직 검사 기록이 없습니다"}, status=404)
+
+    # ② 판정 결과 (FAILED 면 결과가 없으므로 비워 둔다)
+    event = getattr(job, "event", None)
+    decision = event.decision if event else None
+    reasons = event.reasons if event else []
+    detections = DetectionSerializer(event.detections.all(), many=True).data if event else []
+
+    # ③ 응답 (필드 이름은 API 계약표와 같게)
+    return Response({
+        "job_id": str(job.job_id),
+        "status": job.status,
+        "image_url": f"/api/v1/inspections/{job.job_id}/image/",
+        "decision": decision,
+        "reasons": reasons,
+        "detections": detections,
+        "failure_reason": job.failure_reason,
+        "requested_at": job.requested_at,
+        "finished_at": job.finished_at,
+    })
+
+
+@login_required
+def inspection_image(request, job_id):
+    """기능: 검사에 쓴 사진 파일을 그대로 돌려준다. 화면에서 <img src="image_url"> 로 사용."""
+    # ① 검사 요청 찾기 (없으면 404)
+    job = get_object_or_404(InspectionJob, pk=job_id)
+
+    # ② 파일 확인: /data 폴더 안의 파일만 보여 준다 (다른 경로는 막기)
+    data_root = Path(settings.CONVEYOR_IMAGE_DIR).parent.resolve()
+    path = Path(job.image_ref).resolve()
+    if not path.is_relative_to(data_root) or not path.is_file():
+        raise Http404("이미지 파일이 없습니다")
+
+    # ③ 파일 그대로 응답
+    return FileResponse(open(path, "rb"))

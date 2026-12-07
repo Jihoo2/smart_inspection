@@ -104,3 +104,52 @@ class ConveyorApiTests(TestCase):
 
     def test_login_required(self):
         self.assertEqual(self.client.post("/api/v1/conveyor/start/").status_code, 403)
+
+
+class LatestApiTests(TestCase):
+    def setUp(self):
+        self.user = User.objects.create_user("worker1", password="pw")
+        self.client.force_login(self.user)
+
+    def test_no_record_is_404(self):
+        self.assertEqual(self.client.get("/api/v1/inspections/latest/").status_code, 404)
+
+    @patch("inspections.tasks.call_ai", return_value=(pred([PLASTIC]), 35))
+    def test_latest_returns_result(self, _):
+        job = InspectionJob.objects.create(user=self.user, image_ref="/data/x.jpg")
+        run_inspection(str(job.job_id))
+        body = self.client.get("/api/v1/inspections/latest/").json()
+        self.assertEqual((body["status"], body["decision"]), ("SUCCESS", "NG"))
+        self.assertEqual(body["detections"][0]["defect_type"], "plastic")
+        self.assertEqual(body["image_url"], f"/api/v1/inspections/{job.job_id}/image/")
+
+    @patch("inspections.tasks.call_ai", side_effect=AIError("model_not_ready"))
+    def test_failed_has_no_decision(self, _):
+        job = InspectionJob.objects.create(user=self.user, image_ref="/data/x.jpg")
+        run_inspection(str(job.job_id))
+        body = self.client.get("/api/v1/inspections/latest/").json()
+        self.assertEqual((body["status"], body["decision"], body["failure_reason"]), ("FAILED", None, "model_not_ready"))
+
+
+class ImageApiTests(TestCase):
+    def setUp(self):
+        import tempfile
+        from pathlib import Path
+        self.tmp = Path(tempfile.mkdtemp())
+        (self.tmp / "conveyor_images").mkdir()
+        self.img = self.tmp / "conveyor_images" / "a.png"
+        self.img.write_bytes(b"\x89PNG fake")
+        self.user = User.objects.create_user("worker1", password="pw")
+        self.client.force_login(self.user)
+
+    def test_image_is_served(self):
+        job = InspectionJob.objects.create(user=self.user, image_ref=str(self.img))
+        with override_settings(CONVEYOR_IMAGE_DIR=self.tmp / "conveyor_images"):
+            r = self.client.get(f"/api/v1/inspections/{job.job_id}/image/")
+        self.assertEqual(r.status_code, 200)
+        self.assertEqual(b"".join(r.streaming_content), b"\x89PNG fake")
+
+    def test_outside_data_folder_is_blocked(self):
+        job = InspectionJob.objects.create(user=self.user, image_ref="/etc/passwd")
+        with override_settings(CONVEYOR_IMAGE_DIR=self.tmp / "conveyor_images"):
+            self.assertEqual(self.client.get(f"/api/v1/inspections/{job.job_id}/image/").status_code, 404)

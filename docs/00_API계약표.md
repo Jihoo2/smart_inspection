@@ -5,9 +5,10 @@
 | 호출 | 메서드·URL | 요청 | 응답 | 담당 |
 |---|---|---|---|---|
 | 로그인 | POST /accounts/login/ | username, password, role(worker/admin) | 역할 불일치 시 안내 | |
-| 컨베이어 시작 | POST /api/v1/conveyor/start/ | — | {run_state} | |
-| 컨베이어 중지 | POST /api/v1/conveyor/stop/ | — | {run_state} | |
-| 최신 검사 | GET /api/v1/inspections/latest/ | — | job_id, status, image_url, decision, reasons, detections[], failure_reason, is_mock | |
+| 컨베이어 시작 | POST /api/v1/conveyor/start/ | — | {device_id, run_state} | 김성환 |
+| 컨베이어 중지 | POST /api/v1/conveyor/stop/ | — | {device_id, run_state} | 김성환 |
+| 최신 검사 | GET /api/v1/inspections/latest/ | — | job_id, status, image_url, decision, reasons, detections[], failure_reason, requested_at, finished_at (기록 없으면 404) | 김성환 |
+| 검사 사진 | GET /api/v1/inspections/{job_id}/image/ | — | 이미지 파일 (image_url 이 가리키는 주소) | 김성환 |
 | 재검토 대상 | GET /api/v1/inspections/?decision=UNKNOWN | — | 검사 이력 목록 | |
 | 재검토 저장 | PATCH /api/v1/inspections/{event_id}/review/ | review_decision, review_note | 저장된 결과 | |
 | 당일 집계 | GET /api/v1/stats/today/ | — | total, ok, ng, unknown, 비율(N/A=null) | |

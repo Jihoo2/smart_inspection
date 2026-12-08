@@ -53,10 +53,27 @@
       .panels { grid-template-columns: 1fr; }
       .counts { grid-template-columns: repeat(2, 1fr); }
     }
+    .dashboard-link {
+      display: inline-block;
+      margin-top: 10px;
+      padding: 6px 12px;
+      border: 1px solid #526681;
+      border-radius: 6px;
+      color: #f1f5f9;
+      text-decoration: none;
+    }
+    .dashboard-link:hover { background: #1c304c; }
   </style>
 </head>
 <body>
-  <header><h1>스마트 제조 AI 검사 시스템</h1></header>
+  <header>
+  <h1>스마트 제조 AI 검사 시스템</h1>
+  {% if user.is_staff %}
+    <a class="dashboard-link" href="{% url 'dashboard:index' %}">
+      ← 관리자 화면으로 돌아가기
+    </a>
+  {% endif %}
+</header>
 
   <main>
     <h2>컨베이어 자동검사</h2>

@@ -18,6 +18,8 @@ urlpatterns = [
     path("api/v1/stats/today/", dashboard_views.stats_today, name="stats-today"),
     path("api/v1/stats/daily/", dashboard_views.stats_daily, name="stats-daily"),
     path("api/v1/stats/defect-types/", dashboard_views.stats_defect_types, name="stats-defect-types"),
+    path("api/v1/system/health/", dashboard_views.system_health, name="system-health"),
+    path("api/v1/marts/build/", dashboard_views.mart_build, name="mart-build"),
     # 화면
     path("", RedirectView.as_view(pattern_name="accounts:login", permanent=False)),
     path("admin/", admin.site.urls),

@@ -104,6 +104,9 @@ AI_TIMEOUT_SEC = float(env("AI_TIMEOUT_SEC", "10"))
 # 모의 컨베이어 이미지 폴더 (docker: ./data 를 /data 로 연결)
 CONVEYOR_IMAGE_DIR = Path(env("CONVEYOR_IMAGE_DIR", "/data/conveyor_images"))
 
+# Data Mart 파일 저장 위치 (Raw · Staging · Mart). Git 에 올리지 않는다 (.gitignore: data/lakehouse/)
+LAKEHOUSE_DIR = Path(env("LAKEHOUSE_DIR", "/data/lakehouse"))
+
 # 판정 기준 — 값을 바꾸면 rule_version 도 올린다 (근거: docs/08-1_result.tsv, docs/12_기능카드.md)
 JUDGE = {
     "rule_version": "rules-v0.2",

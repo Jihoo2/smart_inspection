@@ -6,13 +6,17 @@ from django.db.models import Count, Q
 from django.db.models.functions import TruncDate
 from django.shortcuts import render
 from django.utils import timezone
+import httpx
+from django.conf import settings
+from django.db import connection
 from rest_framework.decorators import api_view
 from rest_framework.response import Response
 
 from accounts.permissions import is_admin
-from inspections.models import DetectionResult, InferenceEvent, InspectionJob
+from inspections.models import DetectionResult, Device, InferenceEvent, InspectionJob
 
 from .kpi import defect_rate, fail_rate, unknown_rate
+from .mart import build_mart
 
 # 화면에 보여 줄 이물 이름 (모델 클래스 코드 → 한글). 모르는 코드는 코드 그대로 보여 준다
 DEFECT_LABELS = {
@@ -118,3 +122,75 @@ def stats_defect_types(request):
         "count": r["count"],
         "images": r["images"],
     } for r in rows])
+
+
+@api_view(["GET"])
+def system_health(request):
+    """기능: 관리자 운영 현황 — FastAPI · DB · Celery · 컨베이어 상태를 한 번에 확인한다. (관리자만)"""
+    if not is_admin(request.user):
+        return Response({"detail": "관리자만 볼 수 있습니다"}, status=403)
+
+    # ① FastAPI: /health 응답과 모델 준비 여부
+    try:
+        r = httpx.get(f"{settings.AI_SERVICE_URL}/health", timeout=2).json()
+        fastapi = {"ok": r.get("model_loaded", False), "detail": r.get("status"),
+                   "model": f"{r.get('model_name')} {r.get('version')}"}
+    except httpx.HTTPError as exc:
+        fastapi = {"ok": False, "detail": f"연결 실패: {exc.__class__.__name__}"}
+
+    # ② PostgreSQL: 간단한 쿼리 1번
+    try:
+        with connection.cursor() as cur:
+            cur.execute("SELECT 1")
+        postgres = {"ok": True, "detail": "connected"}
+    except Exception as exc:
+        postgres = {"ok": False, "detail": str(exc)[:100]}
+
+    # ③ Celery: 작업자(worker)가 응답하는지 (1초 안에)
+    try:
+        from config.celery import app
+        replies = app.control.inspect(timeout=1).ping() or {}
+        celery = {"ok": bool(replies), "detail": f"worker {len(replies)}개 응답"}
+    except Exception as exc:
+        celery = {"ok": False, "detail": f"연결 실패: {exc.__class__.__name__}"}
+
+    # ④ 컨베이어: 운전 상태와 마지막 검사 시각
+    device = Device.objects.filter(pk=1).first()
+    last_job = InspectionJob.objects.order_by("-requested_at").first()
+    conveyor = {
+        "ok": device is not None,
+        "run_state": device.run_state if device else None,
+        "last_inspection_at": last_job.requested_at if last_job else None,
+    }
+
+    # ⑤ 응답
+    return Response({"fastapi": fastapi, "postgres": postgres, "celery": celery, "conveyor": conveyor})
+
+
+@api_view(["POST"])
+def mart_build(request):
+    """기능: 기간을 받아 Data Mart 파일을 만들고 생성 기록(MartSnapshot)을 돌려준다. (관리자만)"""
+    # ① 관리자만
+    if not is_admin(request.user):
+        return Response({"detail": "관리자만 생성할 수 있습니다"}, status=403)
+
+    # ② 기간 확인 (YYYY-MM-DD, 시작 ≤ 끝)
+    try:
+        period_start = date.fromisoformat(request.data["period_start"])
+        period_end = date.fromisoformat(request.data["period_end"])
+    except (KeyError, ValueError):
+        return Response({"detail": "period_start, period_end 를 YYYY-MM-DD 로 보내 주세요"}, status=400)
+    if period_end < period_start:
+        return Response({"detail": "period_end 가 period_start 보다 빠릅니다"}, status=400)
+
+    # ③ 생성 (mart.py) → ④ 응답
+    snap = build_mart(period_start, period_end)
+    return Response({
+        "snapshot_id": snap.snapshot_id,
+        "generated_at": snap.generated_at,
+        "period_start": snap.period_start,
+        "period_end": snap.period_end,
+        "source_count": snap.source_count,
+        "output_dir": snap.output_dir,
+        "summary": snap.summary,
+    }, status=201)

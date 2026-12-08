@@ -104,3 +104,77 @@ class StatsAdminTests(TestCase):
 
     def test_defect_types_bad_date_is_400(self):
         self.assertEqual(self.client.get("/api/v1/stats/defect-types/?date=12-08").status_code, 400)
+
+
+class SystemHealthTests(TestCase):
+    def setUp(self):
+        self.admin = User.objects.create_user("admin1", password="pw", is_staff=True)
+
+    def test_worker_forbidden(self):
+        self.client.force_login(User.objects.create_user("worker1", password="pw"))
+        self.assertEqual(self.client.get("/api/v1/system/health/").status_code, 403)
+
+    def test_reports_each_part(self):
+        from unittest.mock import MagicMock, patch
+        self.client.force_login(self.admin)
+        fake = MagicMock()
+        fake.json.return_value = {"status": "ok", "model_loaded": True, "model_name": "kimchi-yolo", "version": "v1"}
+        with patch("dashboard.views.httpx.get", return_value=fake), \
+             patch("config.celery.app.control.inspect") as insp:
+            insp.return_value.ping.return_value = {"celery@a": {"ok": "pong"}}
+            body = self.client.get("/api/v1/system/health/").json()
+        self.assertTrue(body["fastapi"]["ok"])
+        self.assertTrue(body["postgres"]["ok"])
+        self.assertTrue(body["celery"]["ok"])
+        self.assertIn("run_state", body["conveyor"])
+
+
+class MartBuildTests(TestCase):
+    def setUp(self):
+        import tempfile
+        from pathlib import Path
+        self.tmp = Path(tempfile.mkdtemp())
+        self.admin = User.objects.create_user("admin1", password="pw", is_staff=True)
+        self.client.force_login(self.admin)
+
+    def add(self, decision, boxes=(), review=None):
+        job = InspectionJob.objects.create(user=self.admin, image_ref="a.jpg", status="SUCCESS",
+                                           finished_at=timezone.now())
+        ev = InferenceEvent.objects.create(job=job, decision=decision, rule_version="rules-v0.2",
+                                           review_decision=review)
+        for name in boxes:
+            DetectionResult.objects.create(event=ev, defect_type=name, x_min=1, y_min=1, x_max=2, y_max=2)
+
+    def build(self, start, end):
+        from django.test import override_settings
+        with override_settings(LAKEHOUSE_DIR=self.tmp):
+            return self.client.post("/api/v1/marts/build/", {"period_start": start, "period_end": end},
+                                    content_type="application/json")
+
+    def test_build_writes_files_and_snapshot(self):
+        from pathlib import Path
+        self.add("OK")
+        self.add("NG", boxes=["branch", "branch"])
+        self.add("UNKNOWN", review="OK")
+        today = timezone.localdate().isoformat()
+        r = self.build(today, today)
+        self.assertEqual(r.status_code, 201)
+        body = r.json()
+        self.assertEqual(body["source_count"], 3)
+        self.assertEqual((body["summary"]["ok"], body["summary"]["ng"], body["summary"]["reviewed"]), (1, 1, 1))
+        self.assertEqual(body["summary"]["defect_types"], {"branch": 2})
+        out = Path(body["output_dir"])
+        for f in ["raw/events.csv", "raw/detections.csv", "staging/events.csv", "mart/daily.csv",
+                  "mart/defect_types.csv"]:
+            self.assertTrue((out / f).exists(), f)
+
+    def test_empty_period_still_works(self):
+        r = self.build("2020-01-01", "2020-01-02")
+        self.assertEqual((r.status_code, r.json()["source_count"]), (201, 0))
+
+    def test_reversed_period_is_400(self):
+        self.assertEqual(self.build("2026-12-08", "2026-12-01").status_code, 400)
+
+    def test_worker_forbidden(self):
+        self.client.force_login(User.objects.create_user("worker1", password="pw"))
+        self.assertEqual(self.build("2026-12-01", "2026-12-08").status_code, 403)

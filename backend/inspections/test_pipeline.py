@@ -9,7 +9,7 @@ from django.test import TestCase, override_settings
 
 from .ai_client import AIError
 from .judge import judge
-from .models import AIModel, Device, InspectionJob
+from .models import AIModel, Device, InferenceEvent, InspectionJob
 from .tasks import conveyor_tick, run_inspection
 
 
@@ -244,3 +244,50 @@ class AiClientHeaderTests(TestCase):
         with patch("inspections.ai_client.httpx.post", return_value=fake) as post:
             call_ai(img.name, job_id="abc-123")
         self.assertEqual(post.call_args.kwargs["headers"], {"X-Job-Id": "abc-123"})
+
+
+class ReviewApiTests(TestCase):
+    """재검토 대상 목록 · 재검토 저장"""
+
+    def setUp(self):
+        self.worker = User.objects.create_user("worker1", password="pw")
+        self.admin = User.objects.create_user("admin1", password="pw", is_staff=True)
+        self.events = {}
+        for d in ["OK", "NG", "UNKNOWN"]:
+            job = InspectionJob.objects.create(user=self.worker, image_ref="/data/x.jpg", status="SUCCESS")
+            self.events[d] = InferenceEvent.objects.create(job=job, decision=d, rule_version="rules-v0.2")
+
+    def url(self, d):
+        return f"/api/v1/inspections/{self.events[d].event_id}/review/"
+
+    def test_list_filters_unknown_not_reviewed(self):
+        self.client.force_login(self.worker)
+        body = self.client.get("/api/v1/inspections/?decision=UNKNOWN&reviewed=false").json()
+        self.assertEqual(body["count"], 1)
+        self.assertEqual(body["results"][0]["decision"], "UNKNOWN")
+
+    def test_admin_review_keeps_original_decision(self):
+        self.client.force_login(self.admin)
+        r = self.client.patch(self.url("UNKNOWN"), {"review_decision": "OK", "review_note": "양념"},
+                              content_type="application/json")
+        self.assertEqual(r.status_code, 200)
+        ev = InferenceEvent.objects.get(pk=self.events["UNKNOWN"].pk)
+        self.assertEqual((ev.decision, ev.review_decision, ev.reviewer), ("UNKNOWN", "OK", self.admin))
+        body = self.client.get("/api/v1/inspections/?decision=UNKNOWN&reviewed=false").json()
+        self.assertEqual(body["count"], 0)
+
+    def test_worker_cannot_review(self):
+        self.client.force_login(self.worker)
+        r = self.client.patch(self.url("UNKNOWN"), {"review_decision": "OK"}, content_type="application/json")
+        self.assertEqual(r.status_code, 403)
+
+    def test_second_review_is_409(self):
+        self.client.force_login(self.admin)
+        self.client.patch(self.url("UNKNOWN"), {"review_decision": "OK"}, content_type="application/json")
+        r = self.client.patch(self.url("UNKNOWN"), {"review_decision": "NG"}, content_type="application/json")
+        self.assertEqual(r.status_code, 409)
+
+    def test_invalid_value_is_400(self):
+        self.client.force_login(self.admin)
+        r = self.client.patch(self.url("UNKNOWN"), {"review_decision": "UNKNOWN"}, content_type="application/json")
+        self.assertEqual(r.status_code, 400)

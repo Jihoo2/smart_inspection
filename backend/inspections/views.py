@@ -8,10 +8,14 @@ from django.conf import settings
 from django.contrib.auth.decorators import login_required
 from django.http import FileResponse, Http404
 from django.shortcuts import get_object_or_404, render
+from django.utils import timezone
 from rest_framework.decorators import api_view
+from rest_framework.pagination import PageNumberPagination
 from rest_framework.response import Response
 
-from .models import Device, InspectionJob
+from accounts.permissions import is_admin
+
+from .models import Device, InferenceEvent, InspectionJob
 from .serializers import DetectionSerializer
 
 MOCK_DEVICE = {"device_name": "모의 컨베이어", "device_type": "mock_conveyor"}  # 장치 1대 가정 (device_id=1)
@@ -92,3 +96,78 @@ def inspection_image(request, job_id):
 
     # ③ 파일 그대로 응답
     return FileResponse(open(path, "rb"))
+
+
+@api_view(["GET"])
+def inspection_list(request):
+    """기능: 검사 결과 목록. ?decision=UNKNOWN&reviewed=false 로 재검토 대상만 볼 수 있다. (20건씩)"""
+    # ① 최신 결과부터
+    events = InferenceEvent.objects.select_related("job", "reviewer").order_by("-recorded_at")
+
+    # ② 필터: 판정 (OK · NG · UNKNOWN)
+    decision = request.query_params.get("decision")
+    if decision:
+        events = events.filter(decision=decision)
+
+    # ③ 필터: 재검토 여부 (false = 아직 안 한 것, true = 이미 한 것)
+    reviewed = request.query_params.get("reviewed")
+    if reviewed == "false":
+        events = events.filter(reviewed_at__isnull=True)
+    if reviewed == "true":
+        events = events.filter(reviewed_at__isnull=False)
+
+    # ④ 20건씩 잘라서 응답 (next · previous 주소가 함께 간다)
+    paginator = PageNumberPagination()
+    page = paginator.paginate_queryset(events, request)
+    rows = [{
+        "event_id": str(ev.event_id),
+        "job_id": str(ev.job_id),
+        "image_url": f"/api/v1/inspections/{ev.job_id}/image/",
+        "decision": ev.decision,
+        "reasons": ev.reasons,
+        "detections": DetectionSerializer(ev.detections.all(), many=True).data,
+        "rule_version": ev.rule_version,
+        "recorded_at": ev.recorded_at,
+        "review_decision": ev.review_decision,
+        "review_note": ev.review_note,
+        "reviewer": ev.reviewer.username if ev.reviewer else None,
+        "reviewed_at": ev.reviewed_at,
+    } for ev in page]
+    return paginator.get_paginated_response(rows)
+
+
+@api_view(["PATCH"])
+def review_inspection(request, event_id):
+    """기능: 관리자가 결과 1건을 OK 또는 NG 로 확정한다. AI 원판정(decision)은 바꾸지 않는다."""
+    # ① 관리자만 (모델 설계: '최초 AI 판정과 관리자 재검토를 함께 보관')
+    if not is_admin(request.user):
+        return Response({"detail": "관리자만 재검토할 수 있습니다"}, status=403)
+
+    # ② 결과 찾기
+    event = get_object_or_404(InferenceEvent, pk=event_id)
+
+    # ③ 이미 재검토한 건은 다시 바꾸지 않는다 (기록 보존)
+    if event.reviewed_at is not None:
+        return Response({"detail": "이미 재검토한 결과입니다"}, status=409)
+
+    # ④ 입력 확인: 사람은 OK 또는 NG 로만 확정한다
+    review_decision = request.data.get("review_decision")
+    if review_decision not in ("OK", "NG"):
+        return Response({"detail": "review_decision 은 OK 또는 NG 여야 합니다"}, status=400)
+
+    # ⑤ 저장 (review_* 칸만 채움)
+    event.review_decision = review_decision
+    event.review_note = request.data.get("review_note", "")
+    event.reviewer = request.user
+    event.reviewed_at = timezone.now()
+    event.save(update_fields=["review_decision", "review_note", "reviewer", "reviewed_at"])
+
+    # ⑥ 응답
+    return Response({
+        "event_id": str(event.event_id),
+        "decision": event.decision,
+        "review_decision": event.review_decision,
+        "review_note": event.review_note,
+        "reviewer": request.user.username,
+        "reviewed_at": event.reviewed_at,
+    })

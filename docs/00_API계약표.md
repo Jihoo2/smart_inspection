@@ -12,8 +12,8 @@
 | 검사 목록 · 재검토 대상 | GET /api/v1/inspections/?decision=UNKNOWN&reviewed=false | — | {count, next, previous, results[event_id, job_id, image_url, decision, reasons, detections, rule_version, recorded_at, review_*]} (20건씩) | 김성환 |
 | 재검토 저장 | PATCH /api/v1/inspections/{event_id}/review/ | review_decision(OK·NG), review_note | 저장된 결과. 관리자만(403), 이미 재검토 409, 값 오류 400. decision 은 그대로 | 김성환 |
 | 당일 집계 | GET /api/v1/stats/today/ | — | date, total, ok, ng, unknown, failed, defect_rate, unknown_rate, fail_rate (분모 0이면 null) | 김성환 |
-| 7일 집계 | GET /api/v1/stats/daily/?days=7 | — | [{date, ok, ng, unknown}] | |
-| 유형별 | GET /api/v1/stats/defect-types/?date= | — | [{defect_type, label, count}] | |
+| 7일 집계 | GET /api/v1/stats/daily/?days=7 | days 1~31 (기본 7) | [{date, ok, ng, unknown}] 오래된 날부터, 검사 없는 날은 0 | 김성환 |
+| 유형별 | GET /api/v1/stats/defect-types/?date=YYYY-MM-DD | date (기본 오늘) | [{defect_type, label, count, images}] NG 판정 박스만, 많은 순 | 김성환 |
 | 운영 상태 | GET /api/v1/system/health/ | — | {fastapi, postgres, celery, conveyor} | |
 | Mart 생성 | POST /api/v1/marts/build/ | period_start, period_end | MartSnapshot | |
 | (내부) AI 추론 | POST http://fastapi:8001/predict/image | image 파일 | 아래 형식 | |

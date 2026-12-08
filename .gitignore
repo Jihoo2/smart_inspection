@@ -10,6 +10,7 @@ data/conveyor_images/*
 data/test_images/*
 !data/test_images/README.md
 data/lakehouse/
+data/camera_captures/
 ai_service/models/*
 !ai_service/models/README.md
 *.sqlite3

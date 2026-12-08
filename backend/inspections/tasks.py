@@ -85,14 +85,15 @@ def conveyor_tick(device_id=1):
     if busy:
         return "skip: busy"
 
-    # ③ 이미지 고르기
+    # ③ 카메라가 설정되어 있으면 카메라 사진으로 검사 (제품이 새로 들어왔을 때만 Job 생성)
     camera_url = os.getenv("CAMERA_SNAPSHOT_URL")
     if camera_url:
         job = create_camera_job(device.pk, camera_url)
-    if job is None:
-        return "skip: no camera job"
-    return run_inspection(str(job.job_id), device_id=device.pk)
+        if job is None:
+            return "skip: no camera job"
+        return run_inspection(str(job.job_id), device_id=device.pk)
 
+    # ③-2 카메라가 없으면 모의 컨베이어 폴더에서 이미지 고르기
     image = pick_next_image()
     if image is None:
         return "skip: no image"
